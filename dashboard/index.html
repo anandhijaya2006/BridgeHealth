@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Bridge Health condition</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: "Segoe UI", Arial, sans-serif;
+            min-height: 100vh;
+            background:
+              linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)),
+              url("https://images.unsplash.com/photo-1500530855697-b586d89ba3ee");
+            background-size: cover;
+            background-position: center;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ===== PROFESSIONAL STATUS BAR ===== */
+        .system-status-bar {
+            width: 100%;
+            text-align: center;
+            padding: 8px 0;
+            font-weight: bold;
+            color: white;
+            letter-spacing: 1px;
+        }
+
+        .online { background-color: #28a745; }
+        .offline { background-color: #dc3545; }
+        .danger-status { background-color: #ffc107; color: black; }
+
+        h1 {
+            color: white;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .dashboard-container {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 30px;
+            padding: 20px;
+            flex: 1;
+        }
+
+        .chart-box {
+            background: rgba(250, 246, 246, 0.9);
+            padding: 20px;
+            border-radius: 12px;
+            width: 600px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+        }
+
+        .values-box {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .box {
+            padding: 20px;
+            border-radius: 12px;
+            width: 250px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            background-color: white;
+            text-align: center;
+        }
+
+        .box p {
+            font-size: 26px;
+            font-weight: bold;
+            color: rgb(27, 27, 211);
+        }
+
+        /* ===== ALERT ===== */
+
+        .alert {
+            margin-top: 20px;
+            font-weight: bold;
+            font-size: 20px;
+            text-align: center;
+            padding: 10px 20px;
+            border-radius: 50px;
+            display: inline-block;
+        }
+
+        .safe {
+            background-color: #d4edda;
+            color: green;
+        }
+
+        .danger {
+            background-color: #f8d7da;
+            color: red;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {50%{opacity:0;}}
+
+        .datetime {
+            text-align: center;
+            color: white;
+            margin: 10px 0;
+            font-size: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- ===== SYSTEM STATUS BAR ===== -->
+<div id="systemStatus" class="system-status-bar offline">
+    SYSTEM INITIALIZING...
+</div>
+
+<h1>Bridge Health condition</h1>
+
+<div class="dashboard-container">
+
+    <div class="chart-box">
+        <h2>Temperature & Vibration Graph</h2>
+        <canvas id="sensorChart" width="600" height="300"></canvas>
+    </div>
+
+    <div class="values-box">
+        <div class="box">
+            <h2>Temperature</h2>
+            <p id="temp">--</p>
+        </div>
+
+        <div class="box">
+            <h2>Vibration</h2>
+            <p id="vib">--</p>
+        </div>
+
+        <p id="alert" class="alert"></p>
+    </div>
+
+</div>
+
+<div class="datetime" id="datetime"></div>
+
+<script>
+    const ctx = document.getElementById('sensorChart').getContext('2d');
+
+    const sensorChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'Temperature (°C)', data: [], borderColor: 'red', fill: false },
+                { label: 'Vibration', data: [], borderColor: 'blue', fill: false }
+            ]
+        },
+        options: { responsive: true }
+    });
+
+    function loadData() {
+        fetch("/data")
+        .then(res => res.json())
+        .then(data => {
+
+            const statusBar = document.getElementById("systemStatus");
+
+            statusBar.className = "system-status-bar online";
+            statusBar.innerText = "SYSTEM ONLINE - DATA RECEIVING";
+
+            const now = new Date().toLocaleTimeString();
+
+            sensorChart.data.labels.push(now);
+            sensorChart.data.datasets[0].data.push(data.temperature);
+            sensorChart.data.datasets[1].data.push(data.vibration);
+
+            if(sensorChart.data.labels.length > 10){
+                sensorChart.data.labels.shift();
+                sensorChart.data.datasets[0].data.shift();
+                sensorChart.data.datasets[1].data.shift();
+            }
+
+            sensorChart.update();
+
+            document.getElementById("temp").innerText = data.temperature + " °C";
+            document.getElementById("vib").innerText = data.vibration;
+
+            const alertBox = document.getElementById("alert");
+
+            if(data.temperature > 50 || data.vibration > 10){
+                alertBox.innerText = "⚠ ALERT: Bridge Health Risk!";
+                alertBox.className = "alert danger";
+
+                statusBar.className = "system-status-bar danger-status";
+                statusBar.innerText = "WARNING: STRUCTURAL RISK DETECTED";
+            } else {
+                alertBox.innerText = "Bridge Status: SAFE";
+                alertBox.className = "alert safe";
+            }
+
+        })
+        .catch(error => {
+            const statusBar = document.getElementById("systemStatus");
+            statusBar.className = "system-status-bar offline";
+            statusBar.innerText = "SYSTEM OFFLINE - CONNECTION LOST";
+
+            document.getElementById("alert").innerText = "⚠ Connection Lost!";
+            document.getElementById("alert").className = "alert danger";
+        });
+    }
+
+    loadData();
+    setInterval(loadData, 60000);
+
+    function updateDateTime() {
+        const now = new Date();
+        document.getElementById("datetime").innerText =
+            now.toLocaleDateString() + " | " + now.toLocaleTimeString();
+    }
+
+    updateDateTime();
+    setInterval(updateDateTime, 1000);
+</script>
+
+</body>
+</html>
